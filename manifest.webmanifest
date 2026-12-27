@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Poco a poco: espanjaa joka päivä",
+  "short_name": "Poco a poco",
+  "description": "Espanjan sanat, ser, estar ja hay sekä kysymykset kaupassa, hotellissa ja ravintolassa.",
+  "lang": "fi",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#17358F",
+  "theme_color": "#17358F",
+  "categories": ["education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
