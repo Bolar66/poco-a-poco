@@ -405,6 +405,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
   let tweens = [];
   let last = 0;
   let slow = 0;
+  let follow = false; // seuraako kamera matkalaukkua
 
   const layer = h('div', { class: 'world-labels' });
   const el = h('div', { class: `world${interactive ? ' live' : ''}` }, st.canvas, layer);
@@ -450,7 +451,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
   ringAt(selected);
 
   /* Kamera */
-  const free = () => 1 - (pad.top + pad.bottom) / size[1];
+  const free = () => Math.max(0.3, 1 - (pad.top + pad.bottom) / size[1]);
   function camera() {
     const [w, hgt] = size;
     const aspect = w / hgt;
@@ -552,6 +553,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     });
   }
   function fly(to, ms = 900) {
+    follow = false;
     const a = { ...cam };
     const b = { ...cam, ...to };
     b.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
@@ -561,6 +563,8 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
 
   /* Ohjaus */
   const moved = () => { onMove?.(); wake(); };
+  // Käyttäjä ottaa kameran haltuun. Matkalaukku jatkaa silti perille.
+  const hands = () => { follow = false; tweens = tweens.filter((t) => t.key !== 'cam'); };
   if (interactive) {
     const fingers = new Map();
     let start = null;
@@ -570,7 +574,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, local(e));
-      tweens = tweens.filter((t) => t.key !== 'cam');
+      hands();
       start = fingers.size === 1 ? { p: local(e), t: e.timeStamp, far: false } : null;
       trail = [];
     });
@@ -613,7 +617,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
-      tweens = tweens.filter((t) => t.key !== 'cam');
+      hands();
       const p = local(e);
       const a = onGround(...p);
       cam.span *= Math.exp(clamp(e.deltaY, -120, 120) * 0.0016);
@@ -663,6 +667,7 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     size = [w, hgt];
     fit();
     wake();
+    world.onResize?.();
   });
   watch.observe(el);
 
@@ -670,7 +675,12 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     el,
     get here() { return current; },
     close() { open = false; watch.disconnect(); if (st.view === world) st.view = null; },
-    setPad(p) { pad = p; wake(); },
+    /** Jättää kortille tilaa kartan alareunasta. Vaaka-asennossa kortti on kartan vieressä eikä sen päällä. */
+    makeRoom(top, card, below = 0) {
+      const beside = card.getBoundingClientRect().left >= el.getBoundingClientRect().right - 1;
+      pad = { top, bottom: (beside ? 0 : card.offsetHeight) + below };
+      wake();
+    },
     /** Koko kartta näkyviin. */
     overview: (ms = 0) => fly({ x: 0, z: 0.15, span: 10.3, yaw: 0 }, ms),
     /** Kamera kaupunkiin. ms = 0 siirtää heti. */
@@ -690,7 +700,8 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
     async travel(i) {
       const from = current;
       const direct = i === from + 1 && !done;
-      const [a, b] = [beside(from), beside(i)];
+      const a = [...st.A.subarray(O.bag * 4, O.bag * 4 + 3)]; // laukku voi olla vielä edellisellä lennolla
+      const b = beside(i);
       const gap = Math.hypot(b[0] - a[0], b[2] - a[2]);
       const start = { ...cam };
       const goal = spot(i, 3.7);
@@ -698,19 +709,22 @@ export function openWorld(trip, { interactive = true, pad = { top: 0, bottom: 0 
       current = i;
       selected = i;
       layer.classList.add('busy');
+      tweens = tweens.filter((t) => t.key !== 'cam');
+      follow = true;
       await tween(1100 + gap * 260, (t) => {
         const e = ease(t);
         if (!done) setRegions(i, e, from);
         CITIES.forEach((c, k) => setCity(k, k === i ? Math.max(seen.has(k) ? 1 : 0, e) : seen.has(k) ? 1 : 0, k === i ? lerp(1, 1.15, e) : k === from ? lerp(1.15, 1, e) : 1));
         const lift = 4 * (0.35 + gap * 0.22) * e * (1 - e);
-        placeBag(lerp(a[0], b[0], e), lerp(ground(from), ground(i), e) + lift, lerp(a[2], b[2], e));
+        placeBag(lerp(a[0], b[0], e), lerp(a[1], ground(i), e) + lift, lerp(a[2], b[2], e));
         if (direct) setA(O.leg + i, e, 0, 0, 0);
         ringAt(i);
+        if (!follow) return;
         cam.x = lerp(start.x, goal.x, e);
         cam.z = lerp(start.z, goal.z, e);
         cam.yaw = lerp(start.yaw, 0, e);
         cam.span = lerp(start.span, goal.span, e) + (wide - 3.7) * Math.sin(e * Math.PI);
-      }, 'cam');
+      }, 'travel');
       layer.classList.remove('busy');
     },
     turn: (yaw, ms) => fly({ yaw }, ms),

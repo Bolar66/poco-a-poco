@@ -7,11 +7,23 @@ import { addDays, weekday, today } from './dates.js';
 
 export const es = (text, cls = '') => h('span', { lang: 'es', class: cls, text });
 
+/** Kuuntelupainikkeen toiminto. Kertoo myös, jos ääntä ei saada kuuluviin. */
+export async function listen(text, voice, opts) {
+  if (!await say(text, voice, opts)) toast('Ääntä ei saatu ladattua. Tarkista verkkoyhteys.');
+}
+
+// Vahingossa tehty tuplanapautus ei saa osua painikkeeseen, joka ilmestyi juuri samaan kohtaan.
+let drawnAt = 0;
+export const justDrawn = () => { drawnAt = performance.now(); };
+document.addEventListener('click', (e) => {
+  if (e.isTrusted && performance.now() - drawnAt < 300 && e.target.closest('.session-foot, .options')) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+
 export function speaker(text, voice, { slow = true } = {}) {
   if (!canSpeak()) return null;
   return h('span', { class: 'speakers' },
-    h('button', { class: 'round', type: 'button', 'aria-label': 'Kuuntele', onclick: () => say(text, voice) }, icon('sound')),
-    slow && h('button', { class: 'round quiet', type: 'button', 'aria-label': 'Kuuntele hitaasti', onclick: () => say(text, voice, { slow: true }) }, icon('slow')));
+    h('button', { class: 'round', type: 'button', 'aria-label': 'Kuuntele', onclick: () => listen(text, voice) }, icon('sound')),
+    slow && h('button', { class: 'round quiet', type: 'button', 'aria-label': 'Kuuntele hitaasti', onclick: () => listen(text, voice, { slow: true }) }, icon('slow')));
 }
 
 export function dayState(state, day) {
@@ -61,6 +73,13 @@ export function dialog(build) {
   document.body.append(el);
   el.showModal();
   return el;
+}
+
+/** Sulkee avoimen ikkunan. Palauttaa true, jos sellainen oli. */
+export function closeDialogs() {
+  const open = [...document.querySelectorAll('dialog[open]')];
+  open.forEach((el) => { el.close(); el.remove(); });
+  return open.length > 0;
 }
 
 export function confirmDialog({ title, text, yes, no, danger, onYes }) {

@@ -12,13 +12,18 @@ import { PLACES } from './data/phrases.js';
 import { CITIES } from './data/cities.js';
 import { voiceOf, lineVoice, other } from './speech-list.js';
 import { say, stop, canSpeak } from './audio.js';
-import { es, speaker, dayState } from './parts.js';
+import { es, speaker, listen, justDrawn, dayState } from './parts.js';
 import { spainMap } from './map.js';
 import { openWorld } from './world.js';
 import { tile, cornerMotif } from './tile.js';
 import { postcard } from './postcard.js';
 
 let run = null;
+let planned = null;
+
+/** Valitsee seuraavan harjoituksen ennen siirtymistä harjoitusnäkymään. */
+export const plan = (spec) => { planned = spec; };
+export const takePlan = () => { const spec = planned; planned = null; return spec; };
 
 export const active = () => Boolean(run && !run.finished);
 export const abandon = () => { run = null; stop(); };
@@ -41,7 +46,7 @@ function frame(...body) {
   const squares = steps.map((st, k) => {
     if (st.type === 'intro') return null;
     task += 1;
-    return h('i', { class: marks[task] ?? (k === i ? 'here' : '') });
+    return h('i', { class: marks[task] ?? (k === i ? 'now' : '') });
   });
   clear(run.root).append(h('div', { class: 'session' },
     h('header', { class: 'session-top' },
@@ -49,6 +54,7 @@ function frame(...body) {
       h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': i, 'aria-label': 'Harjoituksen eteneminen' }, squares)),
     ...body));
   window.scrollTo(0, 0);
+  justDrawn();
 }
 
 function next() {
@@ -127,17 +133,19 @@ function gapText(text) {
   return [a, h('span', { class: 'gap', 'aria-label': 'aukko' }), b];
 }
 
+const longest = (text) => ({ n: Math.max(...text.split(/\s+/).map((w) => w.length)) });
+
 export function promptView(p) {
   if (p.hidden) {
-    const text = h('p', { class: 'big', hidden: true }, es(p.text));
+    const text = h('p', { class: 'big', hidden: true, vars: longest(p.text) }, es(p.text));
     const skip = h('button', { class: 'link', type: 'button', text: 'En voi kuunnella nyt', onclick: () => { text.hidden = false; skip.hidden = true; } });
     return h('div', { class: 'prompt listen' },
-      h('button', { class: 'play', type: 'button', 'aria-label': 'Kuuntele', onclick: () => say(p.text, p.voice) }, icon('sound', 44)),
-      h('button', { class: 'btn plain small', type: 'button', onclick: () => say(p.text, p.voice, { slow: true }) }, icon('slow', 20), 'Hitaammin'),
+      h('button', { class: 'play', type: 'button', 'aria-label': 'Kuuntele', onclick: () => listen(p.text, p.voice) }, icon('sound', 44)),
+      h('button', { class: 'btn plain small', type: 'button', onclick: () => listen(p.text, p.voice, { slow: true }) }, icon('slow', 20), 'Hitaammin'),
       text, skip);
   }
   return h('div', { class: `prompt${p.text.length > 28 ? ' longer' : ''}` },
-    h('p', { class: 'big', lang: p.lang }, p.lead && h('span', { class: 'lead', text: `${p.lead} ` }), p.text.includes('__') ? gapText(p.text) : p.text),
+    h('p', { class: 'big', lang: p.lang, vars: longest(p.text) }, p.lead && h('span', { class: 'lead', text: `${p.lead} ` }), p.text.includes('__') ? gapText(p.text) : p.text),
     p.say && speaker(p.text, p.voice),
     p.sub && h('p', { class: 'sub', text: p.sub }));
 }
@@ -158,8 +166,8 @@ function pickOption(step, buttons, btn, o) {
     if (step.options[k].ok) b.classList.add('right');
   });
   if (!o.ok) btn.classList.add('wrong');
-  // Väärän vastauksen suomennos kertoo, mitä olisi tullut sanotuksi.
-  const said = !o.ok && o.fi ? `Sanoit: ${o.fi}` : '';
+  // Väärän vastauksen suomennos kertoo, mitä valittu vastaus tarkoitti.
+  const said = !o.ok && o.fi ? `Valitsit: ${o.fi}` : '';
   answer(step, o.ok ? 'ok' : 'wrong', said);
 }
 
@@ -178,7 +186,7 @@ function typed(step) {
     e.preventDefault();
     if (input.disabled || !input.value.trim()) return;
     input.disabled = true;
-    const r = checkTyped(input.value, step.accept, { strict: step.strict });
+    const r = checkTyped(input.value, step.accept, { strict: step.strict, others: step.others });
     input.classList.add(r.result === 'wrong' ? 'wrong' : 'right');
     answer(step, r.result, r.note);
   } }, input, keys, h('button', { class: 'btn wide', type: 'submit', text: 'Tarkista' }));
@@ -224,10 +232,10 @@ function flipCard(w, tag, answers) {
   const face = (side, ...body) => h('div', { class: `face ${side}` }, body);
   const front = face('front', [0, 1, 2, 3].map(() => cornerMotif(w.theme)),
     h('p', { class: 'card-tag', text: tag }),
-    h('p', { class: `word${w.es.length > 14 ? ' long' : ''}` }, es(w.es)), speaker(w.es, voice));
+    h('p', { class: `word${w.es.length > 14 ? ' long' : ''}`, vars: longest(w.es) }, es(w.es)), speaker(w.es, voice));
   const back = face('back',
     h('p', { class: 'card-tag' }, es(w.es)),
-    h('p', { class: `word${w.fi.join(', ').length > 16 ? ' long' : ''}`, text: w.fi.join(', ') }),
+    h('p', { class: `word${w.fi.join(', ').length > 16 ? ' long' : ''}`, vars: longest(w.fi.join(', ')), text: w.fi.join(', ') }),
     w.hint && h('p', { class: 'card-hint', text: w.hint }));
   back.inert = true;
   const flipper = h('div', { class: 'flip' }, front, back);
@@ -241,6 +249,7 @@ function flipCard(w, tag, answers) {
     seen = true;
     const buttons = answers();
     clear(foot).append(...buttons);
+    justDrawn();
     focusSoon(buttons.at(-1));
   };
   flipper.addEventListener('click', (e) => { if (!e.target.closest('button')) turnOver(); });
@@ -333,6 +342,7 @@ function answer(step, result, note) {
     go);
   run.root.querySelector('.session-foot').replaceWith(panel);
   run.root.querySelector('.session').classList.add('answered');
+  justDrawn();
   autoplay(r.es, r.voice);
   focusSoon(go);
 }
@@ -402,6 +412,7 @@ function summary({ won, ask, accuracy, before }) {
     h('main', { class: 'stage' }, h('div', { class: 'big-tile' }, painting), h('h1', { class: 'title', text: title }), h('p', { class: 'center', text }),
       h('ul', { class: 'facts' }, facts), slot),
     h('footer', { class: 'session-foot' }, go)));
+  justDrawn();
   painting.querySelectorAll('.piece').forEach((el) => el.style.setProperty('--n', el.dataset.i));
   window.scrollTo(0, 0);
 }
@@ -430,7 +441,7 @@ function journey(won) {
     const world = openWorld(at, { pad: { top: 20, bottom: 230 } });
     const card = h('section', { class: 'place-card' }, h('h1', { class: 'title', lang, text: title }), h('p', { class: 'sub', role: 'status', text }), h('div', { class: 'row' }, buttons));
     clear(run.root).append(h('main', { class: 'home voyage' }, world?.el ?? h('div', { class: 'sea flat' }, spainMap(trip)), h('div', { class: 'home-foot' }, card)));
-    world?.setPad({ top: 20, bottom: card.offsetHeight });
+    world?.makeRoom(20, card);
     focusSoon(card.querySelector('.btn:last-child'));
     return world;
   };

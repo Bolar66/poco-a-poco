@@ -111,7 +111,8 @@ export function wordStep(w, type, rnd = Math.random) {
     case 'type':
       return { ...base, type: 'type', ask: 'Kirjoita espanjaksi.',
         prompt: { text: gloss(w), lang: 'fi' },
-        accept: [w.es, ...WORDS.filter((x) => x !== w && keys(x).some((k) => keys(w).includes(k))).map((x) => x.es)] };
+        accept: [w.es, ...WORDS.filter((x) => x !== w && keys(x).some((k) => keys(w).includes(k))).map((x) => x.es)],
+        others: WORDS };
     default:
       return { ...base, type: 'card', word: w };
   }

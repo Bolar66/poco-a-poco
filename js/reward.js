@@ -31,6 +31,13 @@ export function settleStreak(state, day) {
 // Päivän matka on aina kolme askelta riippumatta siitä, montako harjoitusta tavoite sisältää.
 const walkedToday = (rec, goal) => (rec.g ? DAY_STEPS : Math.floor((DAY_STEPS * Math.min(rec.s, goal)) / goal));
 
+/** Vaihtaa päivätavoitteen. Jos uusi tavoite on jo täynnä, myös päivän laatta valmistuu heti. */
+export function changeGoal(state, day, goal) {
+  state.settings.goal = goal;
+  const rec = state.days[day];
+  if (rec && rec.s >= goal) rec.g = true;
+}
+
 /** Montako harjoituspäivää seuraavaan kaupunkiin on. 0 = perillä, kun tämän päivän tavoite täyttyy. */
 export function daysToNext(state, day) {
   const left = CITIES[state.trip.leg].steps - state.trip.step;

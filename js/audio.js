@@ -53,14 +53,16 @@ export function stop() {
 }
 
 function speak(text, slow) {
-  if (!synth || !voices.length) return;
+  if (!synth || !voices.length) return false;
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voices[0];
   u.lang = voices[0].lang;
   u.rate = slow ? 0.65 : 0.92;
   synth.speak(u);
+  return true;
 }
 
+/** Palauttaa false, jos ääntä ei voitu soittaa millään tavalla. */
 export async function say(text, voice = voiceOf(text), { slow = false } = {}) {
   stop();
   const mine = token;
@@ -72,11 +74,11 @@ export async function say(text, voice = voiceOf(text), { slow = false } = {}) {
     player.playbackRate = slow ? 0.72 : 1;
     try {
       await player.play();
-      return;
+      return true;
     } catch (e) {
       // Uusi toisto keskeytti tämän, tai selain esti automaattisen toiston: ei varaääntä.
-      if (mine !== token || e.name === 'AbortError' || e.name === 'NotAllowedError') return;
+      if (mine !== token || e.name === 'AbortError' || e.name === 'NotAllowedError') return true;
     }
   }
-  if (mine === token) speak(text, slow);
+  return mine !== token || speak(text, slow);
 }

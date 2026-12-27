@@ -34,9 +34,10 @@ export function distance(a, b) {
 
 /**
  * Vertaa vastausta hyväksyttyihin muotoihin.
+ * others = muut sanaston sanat: jos vastaus on jokin niistä, se on eri sana eikä kirjoitusvirhe (junio ja julio).
  * Palauttaa { result: 'ok' | 'almost' | 'wrong', note }.
  */
-export function checkTyped(input, accepted, { strict = false } = {}) {
+export function checkTyped(input, accepted, { strict = false, others = [] } = {}) {
   const given = norm(input);
   if (!given) return { result: 'wrong', note: '' };
   const forms = accepted.map(norm);
@@ -60,6 +61,9 @@ export function checkTyped(input, accepted, { strict = false } = {}) {
     }
   }
 
+  const mix = others.find((x) => plain(x.es) === plain(given));
+  if (mix) return { result: 'wrong', note: `Kirjoitit: ${mix.es} = ${mix.fi.join(', ')}` };
+
   if (!strict) {
     const near = accepted.some((a) => {
       const x = loose(a);
@@ -79,14 +83,31 @@ export function toChips(sentence) {
   return words.map((w, i) => (i === 0 && !(NAMES.has(w) && w !== 'La') ? w[0].toLowerCase() + w.slice(1) : w));
 }
 
-const noPorFavor = (s) => norm(s).replace(/\bpor favor\b/, '').replace(/\s+/g, ' ').trim();
+// Lauseet, joissa toinenkin sanajärjestys on hyvää espanjaa.
+export const ORDERS = {
+  '¿Puedo dejar aquí la maleta?': '¿Puedo dejar la maleta aquí?',
+  '¿Está incluido el servicio?': '¿Está el servicio incluido?',
+  '¿Está incluido el desayuno?': '¿Está el desayuno incluido?',
+  '¿Hay un cajero automático por aquí?': '¿Hay por aquí un cajero automático?',
+  'No, gracias, solo estoy mirando.': 'No, gracias, estoy solo mirando.',
+  'Los niños están jugando en el parque.': 'Los niños están en el parque jugando.',
+  'Mi hermano es alto y simpático.': 'Mi hermano es simpático y alto.',
+  'En la nevera hay leche y queso.': 'En la nevera hay queso y leche.',
+};
+
+// "Por favor" ja "gracias" voivat olla lauseen alussa tai lopussa sekä heti sanan no tai sí jälkeen.
+function politeMoved(a, b) {
+  return ['por favor', 'gracias'].some((p) => {
+    const rest = (s) => ` ${s} `.replace(` ${p} `, ' ').trim();
+    return rest(a) !== a && rest(b) !== b && rest(a) === rest(b)
+      && (a.endsWith(p) || ['', 'no ', 'sí '].some((x) => a.startsWith(x + p)));
+  });
+}
 
 export function checkChips(chips, sentence) {
   const a = norm(chips.join(' '));
-  const b = norm(sentence);
-  if (a === b) return { result: 'ok', note: '' };
-  // Por favor voi olla lauseen alussa tai lopussa.
-  if (/\bpor favor\b/.test(a) && /\bpor favor\b/.test(b) && noPorFavor(a) === noPorFavor(b)
-    && /^por favor\b|\bpor favor$/.test(a)) return { result: 'ok', note: '' };
+  if (a === norm(sentence)) return { result: 'ok', note: '' };
+  const also = [sentence, ORDERS[sentence]].filter(Boolean).map(norm);
+  if (also.includes(a) || also.some((b) => politeMoved(a, b))) return { result: 'ok', note: 'Myös sinun sanajärjestyksesi on oikein.' };
   return { result: 'wrong', note: '' };
 }

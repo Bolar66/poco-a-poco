@@ -131,14 +131,23 @@ function read(key) {
 export let state = freshState();
 export let saveFailed = false;
 
-export function load() {
-  state = sanitize(read(KEY) ?? read(BACKUP_KEY));
+// Viimeksi luettu tai kirjoitettu tallenne. Jos puhelimessa on nyt jokin muu, sovellus on ollut auki myös toisessa ikkunassa.
+let seen = null;
+const stored = () => { try { return localStorage.getItem(KEY); } catch { return seen; } };
+export const changedElsewhere = () => stored() !== seen;
+
+/** Varakopiota tarvitaan vain avattaessa. Jos tiedot on nollattu toisessa ikkunassa, sitä ei saa herättää henkiin. */
+export function load({ backup = true } = {}) {
+  seen = stored();
+  state = sanitize(read(KEY) ?? (backup ? read(BACKUP_KEY) : null));
   return state;
 }
 
 export function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const text = JSON.stringify(state);
+    localStorage.setItem(KEY, text);
+    seen = text;
     saveFailed = false;
   } catch {
     saveFailed = true;
@@ -153,6 +162,7 @@ export function checkpoint() {
 
 export function reset() {
   try { localStorage.removeItem(KEY); localStorage.removeItem(BACKUP_KEY); } catch { /* ei tallennustilaa */ }
+  seen = null;
   state = freshState();
 }
 
@@ -163,7 +173,10 @@ export function importText(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error('Tiedosto ei ole varmuuskopio.'); }
   if (!isObj(raw) || raw.app !== 'poco-a-poco' || raw.v !== 1) throw new Error('Tiedosto ei ole tämän sovelluksen varmuuskopio.');
+  // Muistutus on tämän puhelimen asetus: lupa siihen ei siirry kopion mukana.
+  const { remind } = state.settings;
   state = sanitize(raw);
+  state.settings.remind = remind;
   checkpoint();
   return state;
 }

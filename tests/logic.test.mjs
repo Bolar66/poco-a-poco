@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { freshState, sanitize } from '../js/store.js';
 import { addDays, diffDays, weekday } from '../js/dates.js';
 import { recordAnswer, adjustFromResults, applyFeedback, levelWeight, shouldAsk, INTERVALS } from '../js/learn.js';
-import { settleStreak, completeSession, daysToNext } from '../js/reward.js';
-import { checkTyped, checkChips, toChips } from '../js/check.js';
+import { settleStreak, completeSession, daysToNext, changeGoal } from '../js/reward.js';
+import { checkTyped, checkChips, toChips, distance, plain, ORDERS } from '../js/check.js';
 import * as ex from '../js/exercises.js';
 import { allSpeech } from '../js/speech-list.js';
 import { WORDS, THEMES } from '../js/data/words.js';
@@ -115,6 +115,21 @@ test('päivän matka on kolme askelta tavoitteesta riippumatta', () => {
   }
 });
 
+test('tavoitteen laskeminen kesken päivän täyttää päivän laatan', () => {
+  const s = freshState();
+  s.settings.goal = 3;
+  completeSession(s, D, 12, 10);
+  completeSession(s, D, 12, 10);
+  assert.equal(s.days[D].g, false);
+  changeGoal(s, D, 2);
+  assert.equal(s.days[D].g, true);
+  changeGoal(s, D, 3);
+  assert.equal(s.days[D].g, true);
+  const t = freshState();
+  changeGoal(t, D, 1);
+  assert.deepEqual(t.days, {});
+});
+
 test('matka päättyy, kun koko kartta on kuljettu, ja harjoittelu jatkuu', () => {
   const s = freshState();
   s.settings.goal = 1;
@@ -195,10 +210,49 @@ test('kirjoitetun vastauksen tarkistus', () => {
   assert.equal(checkTyped('', ['la casa']).result, 'wrong');
 });
 
+test('toinen sanaston sana on virhe, mutta kirjoitusvirhe on melkein oikein', () => {
+  const typed = (es, given) => {
+    const { accept, others } = ex.wordStep(WORDS.find((w) => w.es === es), 'type');
+    return checkTyped(given, accept, { others });
+  };
+  assert.equal(typed('junio', 'julio').result, 'wrong');
+  assert.match(typed('poder', 'poner').note, /poner = laittaa/);
+  assert.equal(typed('la copa', 'la sopa').result, 'wrong');
+  assert.equal(typed('junio', 'junjo').result, 'almost');
+  assert.equal(typed('la mañana', 'manana').result, 'almost');
+  // Mikään sana ei kelpaa toisen tilalle, eikä mikään sana hylkää itseään.
+  for (const w of WORDS) {
+    assert.equal(typed(w.es, w.es).result, 'ok', w.es);
+    const { accept, others } = ex.wordStep(w, 'type');
+    for (const x of WORDS) {
+      if (accept.includes(x.es) || x.bare === w.bare || distance(plain(x.es), plain(w.es)) > 1) continue;
+      assert.equal(checkTyped(x.es, accept, { others }).result, 'wrong', `${w.es}: ${x.es}`);
+    }
+  }
+});
+
 test('lauseen kokoaminen', () => {
   assert.deepEqual(toChips('¿Dónde está el baño?'), ['dónde', 'está', 'el', 'baño']);
   assert.equal(checkChips(['por', 'favor', 'la', 'cuenta'], 'La cuenta, por favor.').result, 'ok');
   assert.equal(checkChips(['está', 'dónde', 'el', 'baño'], '¿Dónde está el baño?').result, 'wrong');
+});
+
+test('hyvä vaihtoehtoinen sanajärjestys kelpaa', () => {
+  const ok = (chips, sentence) => checkChips(chips.split(' '), sentence).result === 'ok';
+  assert.ok(ok('puedo dejar la maleta aquí', '¿Puedo dejar aquí la maleta?'));
+  assert.ok(ok('no solo estoy mirando gracias', 'No, gracias, solo estoy mirando.'));
+  assert.ok(ok('no estoy solo mirando gracias', 'No, gracias, solo estoy mirando.'));
+  assert.ok(ok('no gracias nada más', 'No, nada más, gracias.'));
+  assert.ok(!ok('no nada gracias más', 'No, nada más, gracias.'));
+  assert.ok(!ok('la por favor cuenta', 'La cuenta, por favor.'));
+  assert.ok(!ok('puedo la maleta dejar aquí', '¿Puedo dejar aquí la maleta?'));
+  // Taulukon lauseet ovat sovelluksen lauseita, ja vaihtoehto syntyy täsmälleen samoista paloista.
+  const known = new Set([...SENTENCES.map((x) => x.full), ...PHRASES.flatMap((x) => [x.q, x.a])]);
+  for (const [a, b] of Object.entries(ORDERS)) {
+    assert.ok(known.has(a), a);
+    assert.deepEqual(toChips(a).sort(), toChips(b).sort(), a);
+    assert.equal(toChips(a)[0], toChips(b)[0], a);
+  }
 });
 
 test('jokaisella tehtävällä on tasan yksi oikea vastaus eikä kaksoiskappaleita', () => {

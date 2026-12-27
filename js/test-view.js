@@ -5,7 +5,7 @@ import { state, checkpoint, AREAS } from './store.js';
 import { today } from './dates.js';
 import { say, stop } from './audio.js';
 import { LEVEL_NAMES, levelName } from './learn.js';
-import { confirmDialog } from './parts.js';
+import { confirmDialog, justDrawn } from './parts.js';
 import { promptView } from './session.js';
 import { createTest, applyTest, MAX_QUESTIONS, PARTS } from './placement.js';
 
@@ -19,14 +19,19 @@ const MEANING = [
   'Osaat jo suuren osan sovelluksen sisällöstä. Saat heti vaikeimmat sanat, säännöt ja lauseet.',
 ];
 
+// Kesken olevan testin lopetuskysymys, jota myös puhelimen takaisin-painike käyttää.
+let asking = null;
+export const testing = () => asking;
+
 export function testView(root) {
+  asking = null;
   const first = !state.tested && state.sessions === 0;
-  const leave = () => { stop(); state.tested ||= today(); checkpoint(); location.hash = first ? '#/tanaan' : '#/omat'; };
+  const leave = () => { asking = null; stop(); state.tested ||= today(); checkpoint(); location.hash = first ? '#/tanaan' : '#/omat'; };
   const quit = () => confirmDialog(first
     ? { title: 'Ohitetaanko alkutesti?', text: 'Aloitat silloin aivan alkeista. Voit tehdä testin myöhemmin Omat-sivulla.', yes: 'Aloita alkeista', no: 'Jatka testiä', onYes: leave }
     : { title: 'Lopetetaanko testi?', text: 'Tasosi ei muutu. Voit tehdä testin myöhemmin Omat-sivulla.', yes: 'Lopeta', no: 'Jatka testiä', onYes: leave });
   const foot = (...kids) => h('footer', { class: 'session-foot' }, kids);
-  const show = (...kids) => { clear(root).append(h('div', { class: `session${kids.length === 2 ? ' done' : ''}` }, kids)); window.scrollTo(0, 0); };
+  const show = (...kids) => { clear(root).append(h('div', { class: `session${kids.length === 2 ? ' done' : ''}` }, kids)); window.scrollTo(0, 0); justDrawn(); };
   const top = (progress, onclick) => h('header', { class: 'session-top' },
     h('button', { class: 'round quiet', type: 'button', 'aria-label': 'Lopeta testi', onclick }, icon('close')),
     h('div', { class: 'progress', role: 'img', 'aria-label': `Testistä tehty noin ${Math.round((progress.reduce((a, b) => a + b, 0) / 3) * 100)} prosenttia` },
@@ -37,6 +42,7 @@ export function testView(root) {
 
   function question() {
     const { step } = test;
+    asking = quit;
     let answered = false;
     const reply = (ok, btn) => {
       if (answered) return;
@@ -56,6 +62,7 @@ export function testView(root) {
   }
 
   function result() {
+    asking = null;
     // Ensimmäisen testin tulos otetaan käyttöön heti, ettei se katoa, jos sovellus suljetaan tähän.
     const use = () => { applyTest(state, test, today()); checkpoint(); };
     if (first) use();
@@ -79,7 +86,7 @@ export function testView(root) {
     const gap = step.prompt.text.includes('__');
     return h('div', { class: 'answer' }, h('span', { class: ok ? 'mark yes' : 'mark', role: 'img', 'aria-label': ok ? 'Oikein' : 'Väärin' }, icon(ok ? 'check' : 'close', 18)),
       h('span', null, h('b', { lang: step.prompt.lang, text: gap ? step.prompt.text.replace(/_+/, answer.text) : step.prompt.text }),
-        !gap && h('span', { class: 'sub', lang: answer.lang, text: answer.text })));
+        h('span', { class: 'sub', lang: gap ? 'fi' : answer.lang, text: gap ? step.prompt.sub : answer.text })));
   }
 
   show(top([0, 0, 0], quit),

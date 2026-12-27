@@ -15,14 +15,14 @@ import { es, speaker, wall, weekStrip, dialog, confirmDialog, toast, dayState } 
 import { spainMap } from './map.js';
 import { openWorld } from './world.js';
 import { tile } from './tile.js';
-import { daysToNext } from './reward.js';
-import { ruleCard, verbTable } from './session.js';
+import { daysToNext, changeGoal } from './reward.js';
+import { ruleCard, verbTable, plan } from './session.js';
 import { postcard } from './postcard.js';
 import * as device from './device.js';
 
 const go = (hash) => { location.hash = hash; };
 const known = (list) => list.filter((x) => (state.items[x.id]?.b ?? 0) >= KNOWN_BOX).length;
-const start = (spec) => () => { sessionStorage.setItem('pocoapoco.spec', JSON.stringify(spec)); go('#/sessio'); };
+const start = (spec) => () => { plan(spec); go('#/sessio'); };
 
 function meter(value, total, label) {
   return h('div', { class: 'meter', role: 'img', 'aria-label': `${label}: ${value} / ${total}` },
@@ -81,30 +81,30 @@ const inDays = (n) => (n === 0 ? 'tänään, kun päivän tavoite täyttyy' : n 
 export function home(root, notice) {
   const { trip, streak: k } = state;
   const free = Boolean(trip.done);
-  const here = free ? Math.max(0, CITIES.findIndex((c) => c.id === (trip.at || CITIES.at(-1).id))) : trip.leg;
+  let here = free ? Math.max(0, CITIES.findIndex((c) => c.id === (trip.at || CITIES.at(-1).id))) : trip.leg;
   const got = new Map(trip.cards.map((c) => [c.id, c.d]));
   let selected = here;
 
   const card = h('section', { class: 'place-card', 'aria-live': 'polite' });
-  const near = h('button', { class: 'round locate', type: 'button', onclick: () => (away() ? pick(here) : world.overview(1000).then(sync)) });
+  const near = h('button', { class: 'round locate', type: 'button', onclick: () => (away() ? pick(here) : world.overview(1000).then(() => sync())) });
   const hint = state.sessions === 0 && h('p', { class: 'map-hint', text: matchMedia('(pointer: coarse)').matches
     ? 'Liikuta karttaa sormella. Kahdella sormella lähennät ja käännät.'
     : 'Vedä karttaa hiirellä. Rullalla lähennät, oikealla painikkeella käännät.' });
   const world = openWorld(trip, { onPick: (i) => pick(i), onMove: () => { if (hint) hint.hidden = true; sync(); } });
   const away = () => selected !== world.here || world.isAway();
-  const sync = () => {
-    const back = away();
+  const sync = (back = away()) => {
     near.replaceChildren(icon(back ? 'spot' : 'map'));
     near.setAttribute('aria-label', back ? 'Takaisin omaan paikkaan' : 'Näytä koko kartta');
   };
 
   async function pick(i) {
-    if (free && world && i !== world.here) {
+    if (free && i !== here) {
+      here = i;
       trip.at = CITIES[i].id;
       checkpoint();
       selected = i;
       show();
-      await world.travel(i);
+      await world?.travel(i);
     } else {
       selected = i;
       show();
@@ -130,7 +130,11 @@ export function home(root, notice) {
       card.replaceChildren(title, h('p', { class: 'sub', text: `Olet perillä noin ${Math.max(1, Math.ceil(steps / 3))} harjoituspäivän päästä. Täällä harjoitellaan: ${topic.name}.` }),
         h('button', { class: 'btn plain wide', type: 'button', text: 'Takaisin omaan paikkaan', onclick: () => pick(here) }));
     }
-    world?.setPad({ top: 96, bottom: card.offsetHeight + (document.getElementById('nav').offsetHeight || 74) });
+    pads();
+  }
+
+  function pads() {
+    world?.makeRoom(streak.offsetTop + streak.offsetHeight + 8, card, document.getElementById('nav').offsetHeight || 74);
   }
 
   function current(city, title) {
@@ -146,25 +150,34 @@ export function home(root, notice) {
 
   const streakText = k.count === 0 ? 'Uusi putki alkaa tänään' : `${k.count} ${k.count === 1 ? 'päivä' : 'päivää'} putkessa`;
   const test = !notice && !saveFailed && !state.tested;
-  const install = !test && !notice && !saveFailed && device.canInstall() && !device.standalone() && state.sessions > 0;
+  const install = !test && !notice && !saveFailed && !device.standalone() && state.sessions > 0
+    && h('button', { class: 'notice link', type: 'button', text: 'Lisää sovellus aloitusnäytölle', onclick: device.install });
+  home.offer = () => { if (install) install.hidden = !device.canInstall(); };
+  home.offer();
+  const streak = h('button', { class: 'streak', type: 'button', onclick: () => streakInfo(streakText) }, weekStrip(state), h('span', { text: streakText }));
   root.append(h('main', { class: 'home' },
-    world?.el ?? h('div', { class: 'sea flat' }, spainMap(trip, { onPick: (region) => pick(CITIES[here].region === region ? here : CITIES.findIndex((c) => c.region === region)) })),
+    world?.el ?? h('div', { class: 'sea flat' }, spainMap(trip, { onPick: (region) => {
+      // Sama alue uudelleen napautettuna vaihtaa sen seuraavaan kaupunkiin.
+      const own = CITIES.map((c, i) => i).filter((i) => CITIES[i].region === region);
+      pick(own[(own.indexOf(selected) + 1) % own.length]);
+    } })),
     h('header', { class: 'hud' },
       h('h1', { class: 'display', lang: 'es', text: greeting() }),
-      h('button', { class: 'streak', type: 'button', onclick: () => streakInfo(streakText) }, weekStrip(state), h('span', { text: streakText })),
+      streak,
       saveFailed && h('p', { class: 'notice bad', text: 'Edistymistä ei voitu tallentaa. Tarkista, että puhelimessa on vapaata tilaa ja ettei selain ole yksityisessä tilassa.' }),
       notice && h('p', { class: 'notice', role: 'status', text: notice }),
       test && h('button', { class: 'notice link', type: 'button', text: 'Tee alkutesti, niin harjoitukset vastaavat tasoasi', onclick: () => go('#/testi') }),
-      install && h('button', { class: 'notice link', type: 'button', text: 'Lisää sovellus aloitusnäytölle', onclick: device.install }),
+      install,
       hint),
     h('div', { class: 'home-foot' }, world && near, card)));
   show();
   if (!world) return;
+  sync(false);
+  world.onResize = pads;
   // Sovelluksen avautuessa kamera laskeutuu koko kartasta omaan paikkaan.
   if (home.landed) world.visit(here, 0, 3.7);
   else { home.landed = true; world.overview(); world.visit(here, 1500, 3.7); }
   setTimeout(sync, 1600);
-  near.append(icon('map'));
 }
 
 function streakInfo(title) {
@@ -219,6 +232,7 @@ export function themeView(root, id) {
   root.append(h('main', { class: 'page' }, backBar(theme.name),
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: 'Käännä kortteja', onclick: start({ kind: 'sanat', theme: id }) }),
       h('button', { class: 'btn plain', type: 'button', text: 'Suomesta espanjaan', onclick: start({ kind: 'sanat', theme: id, reverse: true }) })),
+    known(list) > 0 && h('p', { class: 'sub', text: `Hallussa ${known(list)}/${list.length}. Keltainen ruutu kertoo, että osaat sanan.` }),
     [1, 2, 3, 4].filter((l) => list.some((w) => w.level === l)).map((l) => h('section', { class: 'block' }, h('h2', { text: LEVEL_NAMES[l - 1] }),
       h('ul', { class: 'words' }, list.filter((w) => w.level === l).map((w) => h('li', { class: (state.items[w.id]?.b ?? 0) >= KNOWN_BOX ? 'known' : '' },
         h('div', null, es(w.es, 'line'), h('span', { class: 'sub', text: w.fi.join(', ') })), speaker(w.es, voiceOf(w.es), { slow: false }))))))));
@@ -313,7 +327,7 @@ export function me(root, redraw) {
         h('button', { class: 'step', type: 'button', text: '+', 'aria-label': `${names[a]}: vaikeammaksi`, disabled: profile.skill[a] >= 4, onclick: change(() => { profile.skill[a] = Math.min(4, profile.skill[a] + 0.5); }) }))),
       h('button', { class: 'btn plain', type: 'button', text: state.tested ? 'Tee tasotesti uudelleen' : 'Tee tasotesti', onclick: () => go('#/testi') })),
     h('section', { class: 'block' }, h('h2', { text: 'Päivätavoite' }),
-      h('div', { class: 'segments', role: 'group', 'aria-label': 'Harjoituksia päivässä' }, [1, 2, 3].map((n) => h('button', { type: 'button', 'aria-pressed': String(settings.goal === n), text: n === 1 ? '1 harjoitus' : `${n} harjoitusta`, onclick: change(() => { settings.goal = n; }) })))),
+      h('div', { class: 'segments', role: 'group', 'aria-label': 'Harjoituksia päivässä' }, [1, 2, 3].map((n) => h('button', { type: 'button', 'aria-pressed': String(settings.goal === n), text: n === 1 ? '1 harjoitus' : `${n} harjoitusta`, onclick: change(() => changeGoal(state, today(), n)) })))),
     h('section', { class: 'block' }, h('h2', { text: 'Ääni' }),
       toggle('Lue espanja ääneen automaattisesti', '', 'autoplay'),
       toggle('Kuuntelutehtävät', 'Kuulet sanan tai lauseen ja valitset suomennoksen.', 'listen'),
