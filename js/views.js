@@ -32,9 +32,7 @@ function meter(value, total, label) {
 /* ---------- Aloitus ---------- */
 
 export function welcome(root, onReady) {
-  let test = true;
   const name = h('input', { id: 'nimi', type: 'text', maxLength: 40, autocomplete: 'off', class: 'write left' });
-  const opts = [[true, 'Osaan jo jotakin', 'Alkutesti etsii sopivan tason muutamassa minuutissa'], [false, 'En vielä yhtään', 'Aloitetaan aivan ensimmäisistä sanoista']];
   const goals = [[1, 'Yksi harjoitus päivässä', 'noin 5 min'], [2, 'Kaksi harjoitusta päivässä', 'noin 10 min'], [3, 'Kolme harjoitusta päivässä', 'noin 15 min']];
   const radio = (group, value, label, sub, checked, set) => h('label', { class: 'radio' },
     h('input', { type: 'radio', name: group, value, checked, onchange: () => set(value) }), h('span', null, label, sub && h('small', { text: sub })));
@@ -51,13 +49,13 @@ export function welcome(root, onReady) {
       state.settings.goal = goal;
       checkpoint();
       device.persist();
-      onReady(test);
+      onReady();
     } },
     h('label', { class: 'field', htmlFor: 'nimi' }, 'Nimesi (vapaaehtoinen)'), name,
-    h('fieldset', null, h('legend', { text: 'Paljonko osaat espanjaa?' }), opts.map(([v, l, t]) => radio('taso', v, l, t, v, (x) => { test = x; }))),
     h('fieldset', null, h('legend', { text: 'Päivätavoite' }), goals.map(([v, l, t]) => radio('tavoite', v, l, t, v === 2, (x) => { goal = x; }))),
-    h('p', { class: 'sub', text: 'Voit muuttaa näitä myöhemmin. Tiedot pysyvät tässä puhelimessa.' }),
-    h('button', { class: 'btn wide', type: 'submit', text: 'Aloita' }))));
+    h('p', { text: 'Seuraavaksi teet lyhyen alkutestin. Sovellus päättelee siitä tasosi ja valitsee harjoitukset sen mukaan.' }),
+    h('button', { class: 'btn wide', type: 'submit', text: 'Siirry alkutestiin' }),
+    h('p', { class: 'center sub small', text: 'Tiedot pysyvät tässä puhelimessa.' }))));
   world?.overview().then(() => world.turn(-0.22, 0)).then(() => world.turn(0.22, 9000));
 }
 
@@ -147,7 +145,8 @@ export function home(root, notice) {
   }
 
   const streakText = k.count === 0 ? 'Uusi putki alkaa tänään' : `${k.count} ${k.count === 1 ? 'päivä' : 'päivää'} putkessa`;
-  const install = !notice && !saveFailed && device.canInstall() && !device.standalone() && state.sessions > 0;
+  const test = !notice && !saveFailed && !state.tested;
+  const install = !test && !notice && !saveFailed && device.canInstall() && !device.standalone() && state.sessions > 0;
   root.append(h('main', { class: 'home' },
     world?.el ?? h('div', { class: 'sea flat' }, spainMap(trip, { onPick: (region) => pick(CITIES[here].region === region ? here : CITIES.findIndex((c) => c.region === region)) })),
     h('header', { class: 'hud' },
@@ -155,6 +154,7 @@ export function home(root, notice) {
       h('button', { class: 'streak', type: 'button', onclick: () => streakInfo(streakText) }, weekStrip(state), h('span', { text: streakText })),
       saveFailed && h('p', { class: 'notice bad', text: 'Edistymistä ei voitu tallentaa. Tarkista, että puhelimessa on vapaata tilaa ja ettei selain ole yksityisessä tilassa.' }),
       notice && h('p', { class: 'notice', role: 'status', text: notice }),
+      test && h('button', { class: 'notice link', type: 'button', text: 'Tee alkutesti, niin harjoitukset vastaavat tasoasi', onclick: () => go('#/testi') }),
       install && h('button', { class: 'notice link', type: 'button', text: 'Lisää sovellus aloitusnäytölle', onclick: device.install }),
       hint),
     h('div', { class: 'home-foot' }, world && near, card)));
@@ -311,7 +311,7 @@ export function me(root, redraw) {
         h('div', { class: 'level-text' }, h('b', { text: names[a] }), h('span', { class: 'sub', text: levelName(profile.skill[a]) }), meter(profile.skill[a] - 0.6, 3.4, names[a])),
         h('button', { class: 'step', type: 'button', text: '−', 'aria-label': `${names[a]}: helpommaksi`, disabled: profile.skill[a] <= 1, onclick: change(() => { profile.skill[a] = Math.max(1, profile.skill[a] - 0.5); }) }),
         h('button', { class: 'step', type: 'button', text: '+', 'aria-label': `${names[a]}: vaikeammaksi`, disabled: profile.skill[a] >= 4, onclick: change(() => { profile.skill[a] = Math.min(4, profile.skill[a] + 0.5); }) }))),
-      h('button', { class: 'btn plain', type: 'button', text: 'Tee tasotesti', onclick: () => go('#/testi') })),
+      h('button', { class: 'btn plain', type: 'button', text: state.tested ? 'Tee tasotesti uudelleen' : 'Tee tasotesti', onclick: () => go('#/testi') })),
     h('section', { class: 'block' }, h('h2', { text: 'Päivätavoite' }),
       h('div', { class: 'segments', role: 'group', 'aria-label': 'Harjoituksia päivässä' }, [1, 2, 3].map((n) => h('button', { type: 'button', 'aria-pressed': String(settings.goal === n), text: n === 1 ? '1 harjoitus' : `${n} harjoitusta`, onclick: change(() => { settings.goal = n; }) })))),
     h('section', { class: 'block' }, h('h2', { text: 'Ääni' }),

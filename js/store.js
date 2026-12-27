@@ -14,6 +14,7 @@ export function freshState() {
   return {
     v: 1,
     started: false,
+    tested: '',     // päivä, jona alkutesti on tehty
     name: '',
     settings: { goal: 2, autoplay: true, listen: true, remind: false },
     // Käyttäjän profiili: taso alueittain sekä opitut mieltymykset (ks. learn.js).
@@ -46,6 +47,7 @@ export function sanitize(raw) {
   const s = freshState();
   if (!isObj(raw)) return s;
   s.started = raw.started === true;
+  s.tested = isDay(raw.tested) ? raw.tested : '';
   s.name = str(raw.name, 40);
 
   if (isObj(raw.settings)) {

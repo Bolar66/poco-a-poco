@@ -16,7 +16,8 @@ export const PARTS = [
 ];
 export const MAX_QUESTIONS = PARTS.reduce((s, p) => s + p.max, 0);
 
-const GRID = Array.from({ length: 13 }, (_, i) => 1 + i * 0.25);
+// Asteikko 1–5. Yli 4 tarkoittaa, että vaikeimmatkin asiat ovat jo hallussa.
+const GRID = Array.from({ length: 17 }, (_, i) => 1 + i * 0.25);
 // Tasolla 2 oleva osaa jo tason 1 asiat ja opettelee tason 2 asioita.
 const chance = (skill, level, guess) => guess + (1 - guess) / (1 + Math.exp(-3 * (skill - level - 0.5)));
 const scale = (b) => { const sum = b.reduce((x, y) => x + y, 0); return b.map((x) => x / sum); };
@@ -58,9 +59,15 @@ export function createTest(rnd = Math.random) {
 
   const closePart = () => {
     const { area } = PARTS[part];
-    skill[area] = lost ? 1 : Math.round(mean(belief) * 10) / 10;
-    // Seuraavan osan lähtöoletus on jo mitattu taso.
-    belief = scale(GRID.map((s) => Math.exp(-((s - skill[area]) ** 2) / 1.6)));
+    skill[area] = lost ? 1 : Math.min(4, Math.round(mean(belief) * 10) / 10);
+    // Seuraavan osan lähtöoletus on jo mitattu taso, mutta väljästi: sanat voi osata hyvin ja verbit huonosti.
+    belief = scale(GRID.map((s) => Math.exp(-((s - skill[area]) ** 2) / 4)));
+    // Jos helpoimmistakaan sanoista ei tuttuja löydy, verbejä ja lauseita on turha kysyä.
+    if (lost && part === 0) {
+      PARTS.forEach((p) => { skill[p.area] = 1; });
+      part = PARTS.length;
+      return;
+    }
     part += 1;
     count = 0;
     right = 0;
@@ -72,6 +79,7 @@ export function createTest(rnd = Math.random) {
     skill,
     get step() { return step; },
     get done() { return part === PARTS.length; },
+    get part() { return part; },
     /** Kunkin osan valmiusaste 0–1. */
     get progress() { return PARTS.map((p, i) => (i < part ? 1 : i > part ? 0 : count / p.max)); },
     answer(ok) {
@@ -90,6 +98,7 @@ export function createTest(rnd = Math.random) {
 
 /** Ottaa testin tuloksen käyttöön: taso, testissä osatut asiat ja säännöt, jotka ovat jo hallussa. */
 export function applyTest(state, test, day) {
+  state.tested = day;
   Object.assign(state.profile.skill, test.skill);
   const touched = new Set();
   test.log.filter((x) => x.ok && !state.items[x.id]).forEach((x) => recordAnswer(state, x.id, 'ok', day, touched));

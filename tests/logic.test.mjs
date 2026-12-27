@@ -158,10 +158,11 @@ test('alkutesti löytää tason', () => {
   const none = createTest(rnd);
   while (!none.done) none.answer(false);
   assert.deepEqual(none.skill, { sanat: 1, verbit: 1, fraasit: 1 });
-  assert.ok(none.log.length <= 9, 'aloittelija pääsee nopeasti läpi');
+  assert.ok(none.log.length <= 5, 'aloittelija pääsee nopeasti läpi');
   const full = createTest(rnd);
   while (!full.done) full.answer(true);
-  assert.ok(Object.values(full.skill).every((x) => x > 3.4), JSON.stringify(full.skill));
+  assert.ok(Object.values(full.skill).every((x) => x >= 3.8), JSON.stringify(full.skill));
+  assert.ok(full.log.some((x) => x.level === 4), 'vaikeimmatkin kysymykset tulevat vastaan');
 
   // Hyvä sanasto mutta heikot verbit: verbien taso haetaan alaspäin eikä pudoteta suoraan nollille parin virheen jälkeen.
   const mixed = createTest(rnd);
@@ -173,6 +174,7 @@ test('alkutesti löytää tason', () => {
   const s = freshState();
   applyTest(s, full, D);
   assert.deepEqual(s.profile.skill, full.skill);
+  assert.equal(s.tested, D);
   assert.equal(Object.keys(s.items).length, full.log.length);
   assert.ok(ex.buildSession(s, { kind: 'paiva' }, D, { rnd }).length > 8);
   assert.deepEqual(sanitize(JSON.parse(JSON.stringify(s))), s);

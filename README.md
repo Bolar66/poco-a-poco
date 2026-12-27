@@ -6,7 +6,8 @@ myös ilman verkkoa.
 - 652 sanaa 15 aiheesta kääntökortteina: ensin espanja, kääntöpuolella suomi. Erikseen myös suomesta espanjaan
 - ser, estar ja hay: säännöt ja 117 tehtävää
 - 75 kysymystä ja vastausta sekä 9 keskustelua kauppaan, hotelliin ja ravintolaan
-- alkutesti (enintään 18 kysymystä) etsii tason, joka mukautuu sen jälkeen vastauksiin ja omaan arvioon
+- jokainen aloittaa alkutestillä (enintään 18 kysymystä), josta sovellus päättelee tason. Taso mukautuu sen jälkeen
+  vastauksiin ja omaan arvioon
 - kertaus tulee kasvavin välein
 - etusivu on 3D-kartta, jota siirretään, lähennetään ja käännetään sormin. Jokainen harjoitus lasittaa laattoja siihen
   kaupunkiin, jossa ollaan, ja valmiista kaupungista matka jatkuu seuraavaan. Kaupunkeja on 21, ja jokaisella on oma

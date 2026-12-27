@@ -52,10 +52,13 @@ function route() {
   if (!state.started) {
     drawNav('');
     paintBar(true);
-    views.welcome(app, (test) => { location.hash = test ? '#/testi' : '#/tanaan'; route(); });
+    views.welcome(app, route);
     return;
   }
   const [name, arg] = (location.hash.replace(/^#\//, '') || 'tanaan').split('/');
+
+  // Matka alkaa aina alkutestistä, koska harjoitusten taso päätellään siitä.
+  if (!state.tested && state.sessions === 0 && name !== 'testi') { location.replace('#/testi'); return; }
 
   // Puhelimen takaisin-painike kesken harjoituksen: kysytään ensin.
   if (active() && name !== 'sessio') {
