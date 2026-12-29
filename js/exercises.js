@@ -148,6 +148,21 @@ function wordSteps(state, pool, n, day, rnd, { reverse = false, listen = false }
   return [...steps, ...shuffle(later, rnd)];
 }
 
+/* ---------- Sanapankki ---------- */
+
+const WORD_BY_ID = new Map(WORDS.map((w) => [w.id, w]));
+
+/** Kaikki sanat, joita käyttäjä on jo harjoitellut. Viimeksi tulleet ovat ensimmäisinä. */
+export const wordBank = (state) => Object.keys(state.items).map((id) => WORD_BY_ID.get(id)).filter(Boolean).reverse();
+
+// Ensin sanat, joiden kertausaika on tullut, ja loput arpomalla niin, että epävarmimmat osuvat useimmin.
+function bankSteps(state, n, day, rnd, { reverse, listen }) {
+  const { due, waiting } = split(state, wordBank(state), day);
+  const chosen = due.slice(0, n);
+  chosen.push(...pickWeighted(waiting, (w) => 1 / (1 + state.items[w.id].b), n - chosen.length, rnd));
+  return shuffle(chosen, rnd).map((w) => wordStep(w, reverse ? reverseType(state, w, rnd, listen) : 'card', rnd));
+}
+
 /* ---------- Ser, estar ja hay ---------- */
 
 export const RULE_ORDER = [
@@ -323,7 +338,8 @@ function phraseSteps(state, pool, n, day, rnd, listen) {
   const steps = [];
   const later = [];
   fresh.forEach((p) => {
-    steps.push({ type: 'intro', view: 'phrase', phrase: p }, phraseStep(p, 'meaning', rnd));
+    // Esittelyssä ei näy suomennosta, joten ensimmäinen vastaus on arvaus eikä kerro käyttäjän tasosta.
+    steps.push({ type: 'intro', view: 'phrase', phrase: p }, { ...phraseStep(p, 'meaning', rnd), guess: true });
     later.push(phraseStep(p, 'reply', rnd));
   });
   single.forEach((p) => steps.push({ type: 'intro', view: 'phrase', phrase: p }, phraseStep(p, 'reply', rnd)));
@@ -354,6 +370,7 @@ export function buildSession(state, spec, day, { listen = false, rnd = Math.rand
   const n = 12;
   switch (spec.kind) {
     case 'sanat':
+      if (spec.bank) return bankSteps(state, n, day, rnd, { reverse: spec.reverse === true, listen });
       return wordSteps(state, spec.theme ? WORDS.filter((w) => w.theme === spec.theme) : WORDS, n, day, rnd, { reverse: spec.reverse === true, listen });
     case 'verbit':
       return verbSteps(state, n, day, rnd, spec.verb);

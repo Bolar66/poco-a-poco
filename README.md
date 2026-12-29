@@ -4,6 +4,7 @@ Espanjan harjoittelusovellus yhdelle suomenkieliselle oppijalle. Toimii puhelime
 myös ilman verkkoa.
 
 - 652 sanaa 15 aiheesta kääntökortteina: ensin espanja, kääntöpuolella suomi. Erikseen myös suomesta espanjaan
+- sanapankki kerää kaikki harjoitellut sanat, ja niitä voi kerrata milloin vain
 - ser, estar ja hay: säännöt ja 117 tehtävää
 - 75 kysymystä ja vastausta sekä 9 keskustelua kauppaan, hotelliin ja ravintolaan
 - jokainen aloittaa alkutestillä (enintään 18 kysymystä), josta sovellus päättelee tason. Taso mukautuu sen jälkeen

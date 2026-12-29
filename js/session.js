@@ -3,7 +3,7 @@
 import { h, icon, clear } from './dom.js';
 import { state, save, checkpoint, AREAS } from './store.js';
 import { today } from './dates.js';
-import { buildSession, retryOf } from './exercises.js';
+import { buildSession, retryOf, wordBank } from './exercises.js';
 import { recordAnswer, markKnown, adjustFromResults, applyFeedback, shouldAsk, FEEDBACK, levelName } from './learn.js';
 import { completeSession, daysToNext, MILESTONES } from './reward.js';
 import { checkTyped, checkChips } from './check.js';
@@ -34,7 +34,7 @@ const focusSoon = (el) => requestAnimationFrame(() => el?.focus({ preventScroll:
 export function startSession(root, spec, { onExit, onDone }) {
   const day = today();
   const steps = buildSession(state, spec, day, { listen: state.settings.listen && canSpeak() });
-  run = { root, spec, day, steps, i: 0, touched: new Set(), tally: {}, right: 0, total: 0, onExit, onDone, finished: false, marks: [] };
+  run = { root, spec, day, steps, i: 0, touched: new Set(), tally: {}, right: 0, total: 0, onExit, onDone, finished: false, marks: [], bank: wordBank(state).length };
   show();
 }
 
@@ -83,8 +83,8 @@ function intro(step) {
     body = [
       h('p', { class: 'ask', text: 'Uusi kysymys ja vastaus' }),
       h('div', { class: 'talk' },
-        bubble(p.who === 's' ? 'me' : 'them', a, p.q, p.qFi, qv),
-        bubble(p.who === 's' ? 'them' : 'me', b, p.a, p.aFi, other(qv))),
+        bubble(p.who === 's' ? 'me' : 'them', a, p.q, qv, p.qFi),
+        bubble(p.who === 's' ? 'them' : 'me', b, p.a, other(qv), p.aFi)),
     ];
     autoplay(p.q, qv);
   } else if (step.view === 'table') {
@@ -119,11 +119,13 @@ export function ruleCard(id, tag = 'h1') {
       h('div', null, es(a, 'line'), h('span', { class: 'sub', text: b })), speaker(a, voiceOf(a), { slow: false })))));
 }
 
-function bubble(side, who, text, fi, voice) {
+/** Repliikki. Suomennos (fi) tulee näkyviin vasta pyydettäessä, jotta lausetta ehtii ensin miettiä itse. */
+function bubble(side, who, text, voice, fi) {
+  const help = fi && h('button', { class: 'link', type: 'button', text: 'Näytä suomeksi',
+    onclick: () => help.replaceWith(h('span', { class: 'sub', role: 'status', text: fi })) });
   return h('div', { class: `bubble ${side}` },
     h('span', { class: 'who', text: who }),
-    h('div', { class: 'bubble-row' }, es(text, 'line'), speaker(text, voice, { slow: false })),
-    fi && h('span', { class: 'sub', text: fi }));
+    h('div', { class: 'bubble-row' }, es(text, 'line'), speaker(text, voice, { slow: false })), help);
 }
 
 /* ---------- Tehtävät ---------- */
@@ -285,14 +287,10 @@ function turn(step) {
   const staff = PLACES.find((p) => p.id === d.place).staff;
   const t = d.turns[step.turn];
   const past = d.turns.slice(0, step.turn).flatMap((x) => [
-    bubble('them', staff, x.s[0], null, d.voice), bubble('me', 'Sinä', x.o[0][0], null, other(d.voice))]);
+    bubble('them', staff, x.s[0], d.voice), bubble('me', 'Sinä', x.o[0][0], other(d.voice))]);
   const buttons = step.options.map((o) => h('button', { class: 'option', type: 'button', lang: 'es', text: o.text,
     onclick: (e) => pickOption(step, buttons, e.currentTarget, o) }));
-  const now = bubble('them', staff, t.s[0], null, d.voice);
-  const help = h('button', { class: 'link', type: 'button', text: 'Näytä suomeksi', onclick: () => {
-    help.replaceWith(h('span', { class: 'sub', text: t.s[1] }));
-  } });
-  now.append(help);
+  const now = bubble('them', staff, t.s[0], d.voice, t.s[1]);
   frame(h('main', { class: 'stage' },
     step.turn === 0 && h('div', { class: 'scene' }, h('h1', { class: 'title', text: d.title }), h('p', { text: d.scene })),
     h('div', { class: 'talk' }, past, now),
@@ -306,10 +304,14 @@ function turn(step) {
 
 function record(step, result) {
   const ok = result !== 'wrong';
-  if (step.id) recordAnswer(state, step.id, result, run.day, run.touched);
+  const { bank } = run.spec;
+  if (step.id) recordAnswer(state, step.id, result, run.day, run.touched, { extra: bank });
   if (!step.retry) {
     run.total += 1;
     if (ok) run.right += 1;
+  }
+  // Tasoa eivät säädä arvaukset eivätkä sanapankista kerratut tutut sanat.
+  if (!step.retry && !step.guess && !bank) {
     const t = (run.tally[step.area] ??= { right: 0, total: 0 });
     t.total += 1;
     if (ok) t.right += 1;
@@ -329,7 +331,7 @@ function answer(step, result, note) {
   record(step, result);
   if (result === 'wrong') requeue(step);
   const r = step.reveal;
-  const title = result === 'ok' ? PRAISE[run.total % PRAISE.length] : result === 'almost' ? 'Melkein oikein' : 'Oikea vastaus on tämä';
+  const title = result === 'ok' ? PRAISE[run.marks.length % PRAISE.length] : result === 'almost' ? 'Melkein oikein' : 'Oikea vastaus on tämä';
   const last = step.type === 'turn' && step.turn === step.dialogue.turns.length - 1;
   const go = h('button', { class: 'btn wide', type: 'button', text: 'Jatka', onclick: next });
   const panel = h('footer', { class: `session-foot feedback ${result}`, role: 'status' },
@@ -352,7 +354,8 @@ function answer(step, result, note) {
 function finish() {
   run.finished = true;
   const { day, spec, tally, right, total } = run;
-  const accuracy = total ? right / total : 1;
+  const sum = (key) => Object.values(tally).reduce((s, t) => s + t[key], 0);
+  const accuracy = sum('total') ? sum('right') / sum('total') : 1;
   if (spec.kind === 'keskustelu') state.dialogues[spec.dialogue] = (state.dialogues[spec.dialogue] ?? 0) + 1;
   run.steps.filter((x) => x.type === 'turn' && x.turn === 0 && spec.kind !== 'keskustelu')
     .forEach((x) => { state.dialogues[x.dialogue.id] = (state.dialogues[x.dialogue.id] ?? 0) + 1; });
@@ -361,7 +364,7 @@ function finish() {
   state.sessions += 1;
   adjustFromResults(state.profile, tally);
   const won = completeSession(state, day, total, right);
-  const ask = shouldAsk(state, accuracy);
+  const ask = !spec.bank && shouldAsk(state, accuracy);
   checkpoint();
   run.onDone?.();
   summary({ won, ask, accuracy, before });
@@ -375,6 +378,8 @@ function summary({ won, ask, accuracy, before }) {
 
   const facts = [h('li', null, h('b', { text: `${right}/${total}` }), ' oikein ensimmäisellä yrityksellä')];
   facts.push(h('li', null, h('b', { text: `${won.streak} ${won.streak === 1 ? 'päivä' : 'päivää'}` }), ' putkessa'));
+  const fresh = wordBank(state).length - run.bank;
+  if (fresh > 0) facts.push(h('li', null, h('b', { text: fresh === 1 ? '1 uusi sana' : `${fresh} uutta sanaa` }), ' sanapankkiin'));
   if (won.siestaEarned) facts.push(h('li', null, 'Ansaitsit siestapäivän. Se pelastaa putken, jos yksi päivä jää väliin.'));
   const up = AREAS.filter((a) => levelName(state.profile.skill[a]) !== before[a] && state.profile.skill[a] > 1.7);
   const names = { sanat: 'Sanat', verbit: 'Ser, estar ja hay', fraasit: 'Kysymykset ja vastaukset' };

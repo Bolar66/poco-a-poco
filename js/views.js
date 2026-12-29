@@ -7,7 +7,7 @@ import { WORDS, THEMES } from './data/words.js';
 import { RULES } from './data/verbs.js';
 import { PHRASES, DIALOGUES, PLACES } from './data/phrases.js';
 import { CITIES, REGION_NAMES } from './data/cities.js';
-import { RULE_ORDER, VERB_ITEMS } from './exercises.js';
+import { RULE_ORDER, VERB_ITEMS, wordBank } from './exercises.js';
 import { KNOWN_BOX, levelName, LEVEL_NAMES } from './learn.js';
 import { voiceOf, lineVoice, other } from './speech-list.js';
 import { canSpeak, hasFiles, audioSource } from './audio.js';
@@ -195,10 +195,12 @@ const row = (title, sub, onclick, extra) => h('button', { class: 'row-btn', type
   h('span', { class: 'row-text' }, h('b', { text: title }), sub && h('span', { class: 'sub', text: sub }), extra), icon('next', 20));
 
 export function practise(root) {
+  const bank = wordBank(state);
   const rows = (list) => h('div', { class: 'rows' }, list);
   root.append(h('main', { class: 'page' },
     h('h1', { class: 'display', text: 'Harjoittele' }),
     h('section', { class: 'block' }, h('h2', { text: 'Sanat' }), rows([
+      row('Sanapankki', bank.length ? 'Kaikki opettelemasi sanat' : 'Opettelemasi sanat kertyvät tänne', () => go('#/sanapankki'), bank.length > 0 && progress(bank, 'Sanapankki')),
       row('Sanakortit', 'Espanja ensin, käännä ja näe suomeksi', start({ kind: 'sanat' })),
       row('Suomesta espanjaan', 'Muista ja kirjoita sana itse', start({ kind: 'sanat', reverse: true })),
     ])),
@@ -225,6 +227,25 @@ const progress = (list, label) => {
 const backBar = (title, to = '#/harjoittele') => h('div', { class: 'back-bar' },
   h('a', { class: 'round quiet', href: to, 'aria-label': 'Takaisin' }, icon('back')), h('h1', { class: 'display', text: title }));
 
+const wordList = (list) => h('ul', { class: 'words' }, list.map((w) => h('li', { class: (state.items[w.id]?.b ?? 0) >= KNOWN_BOX ? 'known' : '' },
+  h('div', null, es(w.es, 'line'), h('span', { class: 'sub', text: w.fi.join(', ') })), speaker(w.es, voiceOf(w.es), { slow: false }))));
+
+/** Sanapankki: kaikki harjoitellut sanat samassa paikassa, viimeksi tulleet ensin. */
+export function bankView(root) {
+  const bank = wordBank(state);
+  const sure = bank.filter((w) => state.items[w.id].b >= KNOWN_BOX);
+  const learning = bank.filter((w) => !sure.includes(w));
+  const group = (title, note, list) => list.length > 0 && h('section', { class: 'block' },
+    h('h2', { text: title }), h('p', { class: 'sub', text: `${list.length === 1 ? '1 sana' : `${list.length} sanaa`}. ${note}` }), wordList(list));
+  root.append(h('main', { class: 'page' }, backBar('Sanapankki'),
+    bank.length > 0 ? h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: 'Kertaa kortteina', onclick: start({ kind: 'sanat', bank: true }) }),
+      h('button', { class: 'btn plain', type: 'button', text: 'Suomesta espanjaan', onclick: start({ kind: 'sanat', bank: true, reverse: true }) }))
+      : [h('p', { text: 'Sanapankki on vielä tyhjä. Jokainen sana, jota harjoittelet, tulee tänne talteen.' }),
+        h('button', { class: 'btn wide', type: 'button', text: 'Opettele ensimmäiset sanat', onclick: start({ kind: 'sanat' }) })],
+    group('Opettelussa', 'Näitä kysytään useimmin.', learning),
+    group('Hallussa', 'Näitä kerrataan harvemmin.', sure)));
+}
+
 export function themeView(root, id) {
   const theme = THEMES.find((t) => t.id === id);
   if (!theme) return go('#/harjoittele');
@@ -234,8 +255,7 @@ export function themeView(root, id) {
       h('button', { class: 'btn plain', type: 'button', text: 'Suomesta espanjaan', onclick: start({ kind: 'sanat', theme: id, reverse: true }) })),
     known(list) > 0 && h('p', { class: 'sub', text: `Hallussa ${known(list)}/${list.length}. Keltainen ruutu kertoo, että osaat sanan.` }),
     [1, 2, 3, 4].filter((l) => list.some((w) => w.level === l)).map((l) => h('section', { class: 'block' }, h('h2', { text: LEVEL_NAMES[l - 1] }),
-      h('ul', { class: 'words' }, list.filter((w) => w.level === l).map((w) => h('li', { class: (state.items[w.id]?.b ?? 0) >= KNOWN_BOX ? 'known' : '' },
-        h('div', null, es(w.es, 'line'), h('span', { class: 'sub', text: w.fi.join(', ') })), speaker(w.es, voiceOf(w.es), { slow: false }))))))));
+      wordList(list.filter((w) => w.level === l))))));
 }
 
 export function rulesView(root) {

@@ -296,6 +296,7 @@ test('harjoitus syntyy aina: 120 päivän simulaatio eri taidoilla', () => {
           if (st.type === 'intro') { if (st.rule) s.rules.push(st.rule); continue; }
           const ok = rnd() < ability;
           if (st.id) recordAnswer(s, st.id, ok ? 'ok' : 'wrong', day, touched);
+          if (st.guess) continue;
           const t = (tally[st.area] ??= { right: 0, total: 0 });
           t.total += 1; if (ok) { t.right += 1; right += 1; }
         }
@@ -328,6 +329,50 @@ test('aihekohtaiset harjoitukset toimivat tyhjällä ja täydellä edistymisell�
     for (const x of [...WORDS, ...ex.VERB_ITEMS, ...PHRASES]) s.items[x.id] = { b: 4, d: '2030-01-01', n: 5, w: 0 };
     s.rules = [...ex.RULE_ORDER];
   }
+});
+
+test('sanapankki kerää harjoitellut sanat ja kertaa vain niitä', () => {
+  const rnd = seeded(21);
+  const s = freshState();
+  assert.deepEqual(ex.wordBank(s), []);
+  const [a, b, c] = WORDS;
+  for (const w of [a, b, c]) recordAnswer(s, w.id, 'ok', D, new Set());
+  recordAnswer(s, SENTENCES[0].id, 'ok', D, new Set());
+  s.items['w:poistettu sana'] = { b: 1, d: D, n: 1, w: 0 };
+  assert.deepEqual(ex.wordBank(s), [c, b, a], 'vain sanat, viimeksi tullut ensin');
+  assert.deepEqual(ex.wordBank(sanitize(JSON.parse(JSON.stringify(s)))), [c, b, a], 'järjestys säilyy tallennuksessa');
+
+  WORDS.slice(0, 60).forEach((w, i) => { s.items[w.id] = { b: i % 7, d: i < 5 ? D : '2030-01-01', n: 1, w: 0 }; });
+  const own = new Set(ex.wordBank(s).map((w) => w.id));
+  const met = new Set();
+  for (let i = 0; i < 40; i += 1) {
+    for (const reverse of [false, true]) {
+      const steps = ex.buildSession(s, { kind: 'sanat', bank: true, reverse }, D, { listen: true, rnd });
+      assert.equal(steps.length, 12);
+      assert.equal(new Set(steps.map((x) => x.id)).size, 12);
+      assert.ok(steps.every((x) => own.has(x.id) && x.type !== 'intro'));
+      assert.ok(WORDS.slice(0, 5).every((w) => steps.some((x) => x.id === w.id)), 'erääntyneet ovat aina mukana');
+      steps.forEach((x) => met.add(x.id));
+    }
+  }
+  assert.equal(met.size, 60, 'kertaus kiertää koko pankin');
+});
+
+test('ylimääräinen kertaus ei siirrä kertauspäivää, mutta virhe tuo sanan pian takaisin', () => {
+  const s = freshState();
+  s.items['w:hola'] = { b: 3, d: addDays(D, 4), n: 3, w: 0 };
+  recordAnswer(s, 'w:hola', 'ok', D, new Set(), { extra: true });
+  assert.deepEqual(s.items['w:hola'], { b: 3, d: addDays(D, 4), n: 4, w: 0 });
+  recordAnswer(s, 'w:hola', 'ok', addDays(D, 4), new Set(), { extra: true });
+  assert.equal(s.items['w:hola'].b, 4, 'erääntynyt sana nousee myös sanapankissa');
+  recordAnswer(s, 'w:hola', 'wrong', addDays(D, 5), new Set(), { extra: true });
+  assert.deepEqual([s.items['w:hola'].b, s.items['w:hola'].d], [2, addDays(D, 6)]);
+});
+
+test('uuden lauseen ensimmäinen kysymys on arvaus', () => {
+  const steps = ex.buildSession(freshState(), { kind: 'fraasit' }, D, { rnd: seeded(5) });
+  steps.forEach((x, i) => { if (x.guess) assert.equal(steps[i - 1].phrase.id, x.id); });
+  assert.ok(steps.some((x) => x.guess) && steps.some((x) => x.type !== 'intro' && !x.guess));
 });
 
 test('varmuuskopion palautus ei päästä läpi vieraita kenttiä tai arvoja', () => {

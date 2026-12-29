@@ -12,7 +12,7 @@ import * as views from './views.js';
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
 const TABS = [['tanaan', 'Kartta', 'map'], ['harjoittele', 'Harjoittele', 'cards'], ['kokoelma', 'Kokoelma', 'stamp'], ['omat', 'Omat', 'user']];
-const PARENT = { sanat: 'harjoittele', paikka: 'harjoittele', saannot: 'harjoittele' };
+const PARENT = { sanat: 'harjoittele', sanapankki: 'harjoittele', paikka: 'harjoittele', saannot: 'harjoittele' };
 
 let notice = '';
 let shownDay = '';
@@ -67,7 +67,7 @@ function route() {
   stop();
   if (today() !== shownDay) newDay();
   drawNav(name);
-  paintBar(!['sessio', 'harjoittele', 'sanat', 'paikka', 'saannot', 'kokoelma', 'omat', 'testi'].includes(name));
+  paintBar(!['sessio', 'harjoittele', 'sanat', 'sanapankki', 'paikka', 'saannot', 'kokoelma', 'omat', 'testi'].includes(name));
   if (name === 'sessio') {
     const spec = takePlan();
     if (!spec) { location.replace('#/tanaan'); return; }
@@ -79,6 +79,7 @@ function route() {
   const screens = {
     harjoittele: () => views.practise(app),
     sanat: () => views.themeView(app, arg),
+    sanapankki: () => views.bankView(app),
     paikka: () => views.placeView(app, arg),
     saannot: () => views.rulesView(app),
     kokoelma: () => views.collection(app),

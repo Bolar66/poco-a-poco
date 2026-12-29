@@ -12,8 +12,9 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 /**
  * Kirjaa vastauksen. `touched` on tämän harjoituksen aikana jo kirjatut tunnisteet:
  * asia nousee enintään yhden laatikon harjoitusta kohti, mutta virhe pudottaa aina.
+ * `extra` on ylimääräistä kertausta: ennen aikojaan kerrattu asia ei nouse, joten seuraava kertauspäivä ei karkaa.
  */
-export function recordAnswer(state, id, result, day, touched) {
+export function recordAnswer(state, id, result, day, touched, { extra = false } = {}) {
   const it = state.items[id] ?? { b: 0, d: day, n: 0, w: 0 };
   it.n += 1;
   const first = !touched.has(id);
@@ -21,7 +22,7 @@ export function recordAnswer(state, id, result, day, touched) {
     it.w += 1;
     it.b = Math.floor(it.b / 2);
     it.d = addDays(day, 1);
-  } else if (first) {
+  } else if (first && !(extra && it.d > day)) {
     // "Melkein" pitää laatikon ennallaan: asia tulee pian uudelleen.
     if (result === 'ok') it.b = Math.min(6, it.b + 1);
     else it.b = Math.max(1, it.b);
